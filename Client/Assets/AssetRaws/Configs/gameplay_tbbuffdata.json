@@ -24,5 +24,44 @@
     "skill": 100023,
     "source": 100022,
     "events": []
+  },
+  {
+    "id": 1000211,
+    "name": "连招窗口",
+    "desc": "1000211",
+    "icon": "",
+    "duration": 1,
+    "tick_time": 0,
+    "max_stack": 1,
+    "stack_policy": 0,
+    "skill": 1000212,
+    "source": 1000211,
+    "events": []
+  },
+  {
+    "id": 1000212,
+    "name": "连招窗口",
+    "desc": "1000212",
+    "icon": "",
+    "duration": 1,
+    "tick_time": 0,
+    "max_stack": 1,
+    "stack_policy": 0,
+    "skill": 1000213,
+    "source": 1000212,
+    "events": []
+  },
+  {
+    "id": 1000213,
+    "name": "连招窗口",
+    "desc": "1000213",
+    "icon": "",
+    "duration": 1,
+    "tick_time": 0,
+    "max_stack": 1,
+    "stack_policy": 0,
+    "skill": 1000214,
+    "source": 1000213,
+    "events": []
   }
 ]
