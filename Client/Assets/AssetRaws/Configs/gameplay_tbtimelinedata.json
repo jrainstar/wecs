@@ -217,6 +217,27 @@
         }
       },
       {
+        "Time": 0,
+        "Event": {
+          "$type": "EffectEvent",
+          "fx": 30002,
+          "anchor": "Center",
+          "follow": true,
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": 1,
+          "duration": 2
+        }
+      },
+      {
         "Time": 0.5,
         "Event": {
           "$type": "BuffEvent",
