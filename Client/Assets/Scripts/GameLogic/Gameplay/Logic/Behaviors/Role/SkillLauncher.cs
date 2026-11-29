@@ -68,8 +68,6 @@ namespace GameLogic.Gameplay.Logic
             }
             // 释放中的技能, 时间轴播完即视为释放结束
             IsCasting();
-            // 连招窗口结束后, 补上延后的冷却
-            PendingCooldown();
         }
 
         /// <summary>
@@ -125,6 +123,7 @@ namespace GameLogic.Gameplay.Logic
             if (0 == Load(skill)) return 0;
 
             info.slots[slot] = skill;
+            info.lastskills[slot] = skill;
 
             return info.loadedskilldict[skill];
         }
@@ -142,13 +141,12 @@ namespace GameLogic.Gameplay.Logic
 
             info.loadedskilldict.Remove(skill);
             info.loadedskills.Remove(skill);
-            // 延后的冷却随技能一起作废
-            if (info.pendingcooldown == skill) info.pendingcooldown = 0;
-            // 释放占用的槽位
+            // 释放占用的槽位, 连招游标一并清掉
             for (int i = 0; i < info.slots.Length; i++)
             {
                 if (info.slots[i] != skill) continue;
                 info.slots[i] = 0;
+                info.lastskills[i] = 0;
             }
 
             stage.RmvActor(skillactor);
@@ -171,6 +169,8 @@ namespace GameLogic.Gameplay.Logic
                 if (0 != info.slots[i]) continue;
 
                 info.slots[i] = skill;
+                // 游标先指向起手段, 连招接续时再往后推进
+                info.lastskills[i] = skill;
 
                 return i;
             }
@@ -287,20 +287,34 @@ namespace GameLogic.Gameplay.Logic
 
                 // 连招窗口: 上一帧也按着说明是按住不放, 不算"再次使用"
                 var held = 0 != (previous & (1 << i));
-                if (false == held && Chain(skill, out var chain, out var buffid))
+                // 匹配源必须是该槽位"最近一次实际释放"的技能:
+                // 接续技能不占槽位 (见 Load(chain, false)), 槽位上永远是起手段,
+                // 用槽位技能当匹配源的话第二段之后再也匹配不到窗口
+                var source = info.lastskills[i];
+                if (0 == source) source = skill;
+                if (false == held && Chain(source, out var chain, out var buffid))
                 {
+                    // 游标先推进到接续段: 无时间轴的技能在 Launch 里就会结算冷却,
+                    // 那时要靠游标找回起手技能; 释放失败再回滚
+                    var cursor = info.lastskills[i];
+                    info.lastskills[i] = chain;
                     if (Launch(chain))
                     {
                         // 接续成功, 关掉窗口, 避免窗口期内重复接续
                         RemoveBuff(buffid);
                         return;
                     }
+                    info.lastskills[i] = cursor;
                 }
 
-                // 窗口还在时冷却被延后, 前置技能不能再放一次, 否则按住不放会在窗口期刷技能
-                if (HasChain(skill)) continue;
+                // 窗口还开着说明该接下一段, 当前这一段不能再放一次, 否则按住不放会在窗口期刷技能
+                if (HasChain(source)) continue;
 
+                // 窗口已过期, 从槽位技能重新起手
+                var last = info.lastskills[i];
+                info.lastskills[i] = skill;
                 if (Launch(skill)) return;
+                info.lastskills[i] = last;
             }
         }
 
@@ -333,38 +347,49 @@ namespace GameLogic.Gameplay.Logic
         /// <summary>
         /// 技能执行结束, 进入冷却
         /// 冷却从执行结束开始算, 而不是从按下的瞬间, 保证"执行完才进 CD";
-        /// 若此刻还有该技能的连招窗口, 则延后到窗口结束再进 CD (窗口期间不进入冷却)
+        /// 连招段不各自进 CD, 统一记在槽位的起手技能上, 且取"最后一段"的冷却配置:
+        /// 每打完一段就把起手技能的 CD 重置为这一段的冷却, 打完最后一段即为最终值;
+        /// 接续技能自身不进 CD, 它的放行完全由窗口决定, 不受冷却影响
         /// </summary>
-        /// <param name="skill">技能 ID</param>
-        /// <param name="force">强制进 CD, 忽略连招窗口 (窗口结束后补 CD 时使用)</param>
-        private void Cooldown(uint skill, bool force = false)
+        /// <param name="skill">本次执行结束的技能 ID</param>
+        private void Cooldown(uint skill)
         {
             if (0 == skill) return;
-            if (false == force && HasChain(skill))
-            {
-                // 窗口期间不进入 CD, 先记下, 等窗口结束再补
-                info.pendingcooldown = skill;
-                return;
-            }
-            if (false == info.loadedskilldict.TryGetValue(skill, out var skillactor)) return;
+            // 连招的起手技能 (不在任何连招里时就是自己)
+            var entry = Entry(skill);
+            if (0 == entry) return;
+            if (false == info.loadedskilldict.TryGetValue(entry, out var skillactor)) return;
             if (false == stage.SeekBehaviorInfo(skillactor, out SkillInfo skillinfo)) return;
             if (false == stage.cfg.location.TbSkillData.TryGetValue((int)skill, out var skilldata)) return;
 
             skillinfo.cooldown = (FP)skilldata.Cooldown;
+            skillinfo.duration = (FP)skilldata.Cooldown;
         }
 
         /// <summary>
-        /// 补上延后的冷却
-        /// 连招窗口还在就继续等待; 窗口被接续消耗或自然到期后, 才真正进入冷却
+        /// 取连招的起手技能: 槽位上装着的那个技能
+        /// 连招游标记着该段是从哪个槽位打出来的, 顺着游标找回槽位即可;
+        /// 不在任何连招里 (直接按槽位释放) 时返回技能自己
         /// </summary>
-        private void PendingCooldown()
+        /// <param name="skill">本次执行结束的技能 ID</param>
+        /// <returns>起手技能 ID</returns>
+        private uint Entry(uint skill)
         {
-            var pending = info.pendingcooldown;
-            if (0 == pending) return;
-            if (HasChain(pending)) return;
+            if (0 == skill) return 0;
 
-            info.pendingcooldown = 0;
-            Cooldown(pending, true);
+            var slots = info.slots;
+            var lastskills = info.lastskills;
+            if (null == slots || null == lastskills) return skill;
+
+            for (int i = 0; i < lastskills.Length; i++)
+            {
+                if (lastskills[i] != skill) continue;
+                if (0 == slots[i]) continue;
+
+                return slots[i];
+            }
+
+            return skill;
         }
 
         /// <summary>
@@ -383,10 +408,10 @@ namespace GameLogic.Gameplay.Logic
         /// <summary>
         /// 取连招窗口上的接续技能
         /// 窗口由 BUFF 承载, 配置里指定"前置技能 → 接续技能";
-        /// 按槽位上的技能 ID 匹配, 槽位随装配顺序变化时依然有效;
+        /// 用"上一段实际释放的技能 ID"匹配, 槽位随装配顺序变化时依然有效;
         /// 接续技能不占槽位, 首次触发时按需载入
         /// </summary>
-        /// <param name="source">槽位上当前装的技能 ID</param>
+        /// <param name="source">上一段实际释放的技能 ID</param>
         /// <param name="skill">接续技能 ID</param>
         /// <param name="buffid">提供窗口的 BUFF ID</param>
         /// <returns>YES/NO</returns>

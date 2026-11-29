@@ -46,10 +46,11 @@ namespace GameLogic.Gameplay.Logic
         public ushort pressed { get; set; }
 
         /// <summary>
-        /// 等待进冷却的技能 ID
-        /// 技能执行结束时若还在连招窗口内, 冷却延后, 窗口结束再补上
+        /// 各槽位的连招游标, 下标为槽位序号, 值为该槽位最近一次实际释放的技能 ID
+        /// 接续技能不占槽位, 槽位上永远是起手段, 所以连招窗口的匹配源必须用这里的游标
+        /// 窗口自然到期后 Chain 匹配不到, 会自动回落到槽位技能重新起手
         /// </summary>
-        public uint pendingcooldown { get; set; }
+        public uint[] lastskills { get; set; }
 
         protected override void OnReady()
         {
@@ -57,10 +58,10 @@ namespace GameLogic.Gameplay.Logic
             timeline = 0;
             casting = false;
             pressed = 0;
-            pendingcooldown = 0;
             loadedskills = ObjectCache.Ensure<List<uint>>();
             loadedskilldict = ObjectCache.Ensure<Dictionary<uint, ulong>>();
             slots = new uint[SKILL_DEFINE.SLOT_COUNT];
+            lastskills = new uint[SKILL_DEFINE.SLOT_COUNT];
         }
 
         protected override void OnReset()
@@ -69,12 +70,12 @@ namespace GameLogic.Gameplay.Logic
             timeline = 0;
             casting = false;
             pressed = 0;
-            pendingcooldown = 0;
             loadedskills.Clear();
             ObjectCache.Set(loadedskills);
             loadedskilldict.Clear();
             ObjectCache.Set(loadedskilldict);
             System.Array.Clear(slots, 0, slots.Length);
+            System.Array.Clear(lastskills, 0, lastskills.Length);
         }
 
         protected override BehaviorInfo OnClone()
@@ -85,10 +86,10 @@ namespace GameLogic.Gameplay.Logic
             clone.casting = casting;
             clone.timeline = timeline;
             clone.pressed = pressed;
-            clone.pendingcooldown = pendingcooldown;
             clone.loadedskills.AddRange(loadedskills);
             foreach (var kv in loadedskilldict) clone.loadedskilldict.Add(kv.Key, kv.Value);
             System.Array.Copy(slots, clone.slots, slots.Length);
+            System.Array.Copy(lastskills, clone.lastskills, lastskills.Length);
 
             return clone;
         }

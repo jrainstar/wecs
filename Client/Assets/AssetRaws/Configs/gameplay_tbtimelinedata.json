@@ -203,7 +203,7 @@
     "name": "雅-普通攻击3",
     "desc": "",
     "icon": "",
-    "max_time": 0.5,
+    "max_time": 1.1,
     "nodes": [
       {
         "Time": 0,
@@ -217,7 +217,7 @@
         }
       },
       {
-        "Time": 0.5,
+        "Time": 1.1,
         "Event": {
           "$type": "BuffEvent",
           "buff_id": 1000213,
@@ -231,7 +231,7 @@
     "name": "雅-普通攻击4",
     "desc": "",
     "icon": "",
-    "max_time": 0.5,
+    "max_time": 0.6,
     "nodes": [
       {
         "Time": 0,

@@ -18,9 +18,15 @@ namespace GameLogic.Gameplay.Logic
         public ulong owner { get; set; }
 
         /// <summary>
-        /// 技能冷却
+        /// 技能冷却剩余时长
         /// </summary>
         public FP cooldown { get; set; }
+
+        /// <summary>
+        /// 本次进冷却的总时长
+        /// 连招时取"最后一段"的冷却, 与 cooldown 的赋值同源, UI 按它算进度条
+        /// </summary>
+        public FP duration { get; set; }
 
         protected override void OnReady()
         {
@@ -32,6 +38,7 @@ namespace GameLogic.Gameplay.Logic
             id = 0;
             owner = 0;
             cooldown = 0;
+            duration = 0;
         }
 
         protected override BehaviorInfo OnClone()
@@ -42,6 +49,7 @@ namespace GameLogic.Gameplay.Logic
             clone.id = id;
             clone.owner = owner;
             clone.cooldown = cooldown;
+            clone.duration = duration;
 
             return clone;
         }

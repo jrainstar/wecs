@@ -50,7 +50,8 @@ namespace GameLogic.Gameplay.Logic
 
                 ril.slots[i] = skill;
                 ril.cooldowns[i] = Cooldown(info, skill);
-                ril.durations[i] = Duration(skill);
+                // 冷却总时长与剩余冷却同源读取: 连招时是"最后一段"的冷却, 不能按槽位技能的配置算
+                ril.durations[i] = Duration(info, skill);
             }
 
             ril.casting = info.casting ? info.skill : 0;
@@ -87,17 +88,19 @@ namespace GameLogic.Gameplay.Logic
         }
 
         /// <summary>
-        /// 读取槽位技能的冷却总时长
+        /// 读取槽位本次进冷却的总时长
         /// </summary>
+        /// <param name="info">技能发射器信息</param>
         /// <param name="skill">技能 ID</param>
-        /// <returns>冷却总时长, 配置不存在返回 0</returns>
-        private FP Duration(uint skill)
+        /// <returns>冷却总时长, 未载入返回 0</returns>
+        private FP Duration(SkillLauncherInfo info, uint skill)
         {
             if (0 == skill) return FP.Zero;
-            if (null == stage.cfg) return FP.Zero;
-            if (false == stage.cfg.location.TbSkillData.TryGetValue((int)skill, out var data)) return FP.Zero;
+            if (null == info.loadedskilldict) return FP.Zero;
+            if (false == info.loadedskilldict.TryGetValue(skill, out var skillactor)) return FP.Zero;
+            if (false == stage.SeekBehaviorInfo(skillactor, out SkillInfo skillinfo)) return FP.Zero;
 
-            return (FP)data.Cooldown;
+            return skillinfo.duration;
         }
 
         /// <summary>
