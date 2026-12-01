@@ -48,3 +48,7 @@ MonoBehaviour:
       name: Ani_Attack_03_End
       duration: 3.233
       mixduration: 0.1
+    - prename: Ani_Attack_04
+      name: Ani_Attack_04_End
+      duration: 3.75
+      mixduration: 0.1
