@@ -140,6 +140,21 @@
         }
       },
       {
+        "Time": 0.15,
+        "Event": {
+          "$type": "EmitterEvent",
+          "aoe": 20003,
+          "track": 10001,
+          "speed": 10002,
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "delay": 0
+        }
+      },
+      {
         "Time": 0.3,
         "Event": {
           "$type": "BuffEvent",
@@ -189,6 +204,21 @@
         }
       },
       {
+        "Time": 0.2,
+        "Event": {
+          "$type": "EmitterEvent",
+          "aoe": 20003,
+          "track": 10001,
+          "speed": 10002,
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "delay": 0
+        }
+      },
+      {
         "Time": 0.5,
         "Event": {
           "$type": "BuffEvent",
@@ -235,6 +265,29 @@
           ],
           "scale": 1,
           "duration": 2
+        }
+      },
+      {
+        "Time": 0.2,
+        "Event": {
+          "$type": "EmitterEvent",
+          "aoe": 20003,
+          "track": 10001,
+          "speed": 10002,
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "delay": 0
+        }
+      },
+      {
+        "Time": 0.5,
+        "Event": {
+          "$type": "BuffEvent",
+          "buff_id": 1000213,
+          "stack": 1
         }
       }
     ]

@@ -28,5 +28,20 @@
         "payload_id": 10001
       }
     ]
+  },
+  {
+    "id": 20003,
+    "name": "近战普攻判定",
+    "desc": "无外观 AOE, 出生即按 collider 做一次范围判定并结算负载; 表现由时间轴上的特效负责",
+    "model": 0,
+    "collider": 10006,
+    "tick_time": 0,
+    "duration": 0.1,
+    "events": [
+      {
+        "trigger": 0,
+        "payload_id": 10001
+      }
+    ]
   }
 ]

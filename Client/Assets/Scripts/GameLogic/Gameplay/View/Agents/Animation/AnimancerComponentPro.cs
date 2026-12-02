@@ -84,7 +84,7 @@ public class AnimancerComponentPro : NamedAnimancerComponent
     // 播放时指定是否锁定（本次播放期间生效，直到下次调用） //
     public AnimancerState PlayNamed(object key, float fadeDuration, bool lockRoot)
     {
-        LockRoot = true;
+        LockRoot = lockRoot;
         return TryPlay(key, fadeDuration);
     }
 
