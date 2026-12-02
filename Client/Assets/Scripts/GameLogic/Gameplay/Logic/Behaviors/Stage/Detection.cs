@@ -144,6 +144,9 @@ namespace GameLogic.Gameplay.Logic
                 case COLLISION_DEFINE.COLLIDER_CYLINDER:
                     result = OverlapShape(spatial, collider, collider.layer);
                     break;
+                case COLLISION_DEFINE.COLLIDER_SECTOR:
+                    result = OverlapSector(spatial, collider, collider.layer);
+                    break;
             }
 
             // 如果发生碰撞，清除当前碰撞体
@@ -293,6 +296,94 @@ namespace GameLogic.Gameplay.Logic
 
             Transform transform = MakeTransform(spatial);
             return OverlapShape(collider, transform, colliders, layer);
+        }
+
+        /// <summary>
+        /// 扇形柱检测
+        /// 先用同半径同高度的圆柱粗筛 (复用圆柱检测, 保证水平距离与高度都在范围内),
+        /// 再按水平角度过滤: 只保留落在自身朝向 (+Z) 左右各 angle/2 内的目标;
+        /// 角度用目标中心位置判定, 不做形状级别的精确求交
+        /// </summary>
+        /// <param name="spatial">自身空间信息</param>
+        /// <param name="collider">扇形碰撞盒</param>
+        /// <param name="layer">层级</param>
+        /// <returns>结果</returns>
+        private HitResult OverlapSector(SpatialInfo spatial, ColliderInfo collider, int layer)
+        {
+            HitResult result = default;
+
+            var sector = collider.sector;
+            if (sector.radius <= FP.Zero) return result;
+            if (sector.angle <= FP.Zero) return result;
+            if (sector.height <= FP.Zero) return result;
+
+            // 粗筛: 同半径同高度的圆柱
+            ColliderInfo probe = ObjectCache.Ensure<ColliderInfo>();
+            probe.Ready(collider.actor);
+            probe.layer = collider.layer;
+            probe.shape = COLLISION_DEFINE.COLLIDER_CYLINDER;
+            probe.cylinder = new CylinderShape
+            {
+                offset = sector.offset,
+                radius = sector.radius,
+                height = sector.height
+            };
+            probe.mass = collider.mass;
+
+            HitResult coarse = OverlapShape(spatial, probe, layer);
+
+            probe.Reset();
+            ObjectCache.Set(probe);
+
+            if (false == coarse.hit || null == coarse.colliders) return result;
+
+            // 扇形中心与朝向: 朝向取空间信息的水平偏航
+            var center = spatial.position + sector.offset;
+            var yaw = spatial.euler.y * FPMath.Deg2Rad;
+            var forward = new FPVector3(FPMath.Sin(yaw), FP.Zero, FPMath.Cos(yaw));
+            var coshalf = FPMath.Cos(sector.angle * FP.Half * FPMath.Deg2Rad);
+
+            List<(ulong actor, FPVector3 point, FPVector3 normal, FP penetration)> hits
+                = ObjectCache.Ensure<List<(ulong actor, FPVector3 point, FPVector3 normal, FP penetration)>>();
+
+            foreach (var c in coarse.colliders)
+            {
+                if (false == InsideSector(c.actor, center, forward, coshalf)) continue;
+
+                hits.Add(c);
+            }
+
+            if (0 == hits.Count)
+            {
+                ObjectCache.Set(hits);
+                return result;
+            }
+
+            result.hit = true;
+            result.colliders = hits;
+            stage.cache.AutoRecycle(hits);
+
+            return result;
+        }
+
+        /// <summary>
+        /// 目标中心是否落在扇形的水平张角内
+        /// 目标正好在扇形中心时视为命中
+        /// </summary>
+        /// <param name="actor">目标</param>
+        /// <param name="center">扇形中心 (世界)</param>
+        /// <param name="forward">扇形朝向 (水平单位向量)</param>
+        /// <param name="coshalf">半角余弦</param>
+        /// <returns>YES/NO</returns>
+        private bool InsideSector(ulong actor, FPVector3 center, FPVector3 forward, FP coshalf)
+        {
+            if (false == stage.SeekBehaviorInfo(actor, out SpatialInfo spatial)) return false;
+
+            var delta = spatial.position - center;
+            delta.y = FP.Zero;
+            if (delta.sqrmagnitude <= FPMath.Epsilon) return true;
+
+            return FPVector3.Dot(delta.normalized, forward) >= coshalf;
         }
 
         /// <summary>
@@ -735,6 +826,17 @@ namespace GameLogic.Gameplay.Logic
                         height = collidercfg.ShapeData[1]
                     };
                     break;
+                case COLLISION_DEFINE.COLLIDER_SECTOR:
+                    // 扇形柱: [半径|张角(度)|高度]
+                    collider.shape = COLLISION_DEFINE.COLLIDER_SECTOR;
+                    collider.sector = new SectorShape
+                    {
+                        offset = offset,
+                        radius = collidercfg.ShapeData[0],
+                        angle = collidercfg.ShapeData[1],
+                        height = collidercfg.ShapeData[2]
+                    };
+                    break;
                 default:
                     return;
             }
@@ -819,6 +921,13 @@ namespace GameLogic.Gameplay.Logic
                 offset = collider.cylinder.offset * scale,
                 radius = collider.cylinder.radius * scale,
                 height = collider.cylinder.height * scale
+            };
+            copy.sector = new SectorShape
+            {
+                offset = collider.sector.offset * scale,
+                radius = collider.sector.radius * scale,
+                angle = collider.sector.angle,
+                height = collider.sector.height * scale
             };
             // 质量与缩放无关, 原样保留
             copy.mass = collider.mass;

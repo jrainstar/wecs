@@ -986,6 +986,17 @@ namespace GameLogic.Gameplay.Logic
                     upper = center + extents;
                     break;
                 }
+                case COLLISION_DEFINE.COLLIDER_SECTOR:
+                {
+                    // 保守包围: 水平方向直接取整圆半径, 垂直方向取半高
+                    FPVector3 center = transform.LocalToWorld(shape.sector.offset);
+                    FPVector3 radius = new FPVector3(shape.sector.radius);
+                    lower = center - radius;
+                    upper = center + radius;
+                    lower.Y = center.Y - shape.sector.halfHeight;
+                    upper.Y = center.Y + shape.sector.halfHeight;
+                    break;
+                }
             }
         }
 

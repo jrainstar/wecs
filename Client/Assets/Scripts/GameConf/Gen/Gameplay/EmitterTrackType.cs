@@ -32,6 +32,10 @@ namespace GameConf.Gameplay
         /// [到最远点距离|单侧弧半径(取 射程/2 为正圆环]
         /// </summary>
         Boomerang = 4,
+        /// <summary>
+        /// []
+        /// </summary>
+        Follow = 5,
     }
 
 } 

@@ -23,6 +23,10 @@ namespace GameLogic.Gameplay.Common
         /// 圆柱体
         /// </summary>
         public const byte COLLIDER_CYLINDER = 4;
+        /// <summary>
+        /// 扇形柱体 (底为水平扇形, 沿 Y 轴拉伸)
+        /// </summary>
+        public const byte COLLIDER_SECTOR = 5;
 
         /// <summary>
         /// 碰撞类型 - 攻击盒

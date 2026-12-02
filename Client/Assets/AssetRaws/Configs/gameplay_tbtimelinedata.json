@@ -140,11 +140,11 @@
         }
       },
       {
-        "Time": 0.15,
+        "Time": 0,
         "Event": {
           "$type": "EmitterEvent",
           "aoe": 20003,
-          "track": 10001,
+          "track": 10004,
           "speed": 10002,
           "offset": [
             0,
@@ -204,11 +204,11 @@
         }
       },
       {
-        "Time": 0.2,
+        "Time": 0,
         "Event": {
           "$type": "EmitterEvent",
-          "aoe": 20003,
-          "track": 10001,
+          "aoe": 20004,
+          "track": 10004,
           "speed": 10002,
           "offset": [
             0,
@@ -268,11 +268,11 @@
         }
       },
       {
-        "Time": 0.2,
+        "Time": 0,
         "Event": {
           "$type": "EmitterEvent",
-          "aoe": 20003,
-          "track": 10001,
+          "aoe": 20005,
+          "track": 10004,
           "speed": 10002,
           "offset": [
             0,
@@ -280,55 +280,6 @@
             0
           ],
           "delay": 0
-        }
-      },
-      {
-        "Time": 0.5,
-        "Event": {
-          "$type": "BuffEvent",
-          "buff_id": 1000213,
-          "stack": 1
-        }
-      }
-    ]
-  },
-  {
-    "id": 1000214,
-    "name": "雅-普通攻击4",
-    "desc": "",
-    "icon": "",
-    "max_time": 0.6,
-    "nodes": [
-      {
-        "Time": 0,
-        "Event": {
-          "$type": "AnimationEvent",
-          "Name": "Ani_Attack_04",
-          "Loop": false,
-          "Speed": 1,
-          "CanMove": false,
-          "ApplyMotion": true
-        }
-      },
-      {
-        "Time": 0,
-        "Event": {
-          "$type": "EffectEvent",
-          "fx": 30004,
-          "anchor": "Center",
-          "follow": true,
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "rotate": [
-            0,
-            0,
-            0
-          ],
-          "scale": 1,
-          "duration": 2
         }
       }
     ]

@@ -94,6 +94,34 @@ namespace GameLogic.Gameplay.Logic
     }
 
     /// <summary>
+    /// 扇形柱体
+    /// 底为水平面上的扇形, 沿 Y 轴拉伸; 扇形以自身朝向 (+Z) 为中心左右各张角的一半
+    /// </summary>
+    public struct SectorShape
+    {
+        /// <summary>
+        /// 偏移
+        /// </summary>
+        public FPVector3 offset { get; set; }
+        /// <summary>
+        /// 半径
+        /// </summary>
+        public FP radius { get; set; }
+        /// <summary>
+        /// 张角 (度), 180 表示前方半圆
+        /// </summary>
+        public FP angle { get; set; }
+        /// <summary>
+        /// 高度 (沿轴全高)
+        /// </summary>
+        public FP height { get; set; }
+        /// <summary>
+        /// 轴向半高
+        /// </summary>
+        public FP halfHeight => height * FP.Half;
+    }
+
+    /// <summary>
     /// 碰撞盒
     /// </summary>
     public class ColliderInfo : BehaviorInfo
@@ -123,6 +151,10 @@ namespace GameLogic.Gameplay.Logic
         /// </summary>
         public CylinderShape cylinder { get; set; }
         /// <summary>
+        /// 扇形柱体
+        /// </summary>
+        public SectorShape sector { get; set; }
+        /// <summary>
         /// 质量, 小于 0 表示无限大 (不可被推动, 如墙体)
         /// </summary>
         public FP mass { get; set; }
@@ -150,6 +182,7 @@ namespace GameLogic.Gameplay.Logic
             sphere = default;
             capsule = default;
             cylinder = default;
+            sector = default;
             mass = FP.One;
         }
 
@@ -163,6 +196,7 @@ namespace GameLogic.Gameplay.Logic
             clone.sphere = sphere;
             clone.capsule = capsule;
             clone.cylinder = cylinder;
+            clone.sector = sector;
             clone.mass = mass;
 
             return clone;

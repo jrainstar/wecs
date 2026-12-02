@@ -119,6 +119,11 @@ namespace GameLogic.Gameplay.Logic
                 case EmitterTrackType.Boomerang:
                     ApplyBoomerang(aoe, track, spatial);
                     break;
+                case EmitterTrackType.Follow:
+                    // 跟随施法者: 位置与朝向每帧同步, 判定区域随角色移动/转向,
+                    // 朝向由施法者决定 (不是位移方向), 因此不再走下面的方向推导
+                    Follow(aoe, spatial);
+                    return;
                 default:
                     // 直线: 从出生点沿发射方向按路程推进
                     spatial.position = aoe.origin + aoe.forward * aoe.distance;
@@ -298,6 +303,24 @@ namespace GameLogic.Gameplay.Logic
             if (null == aoe) return false;
 
             return 0 != (aoe.triggers & (1 << (int)trigger));
+        }
+
+        /// <summary>
+        /// 跟随轨道: 每帧把位置与朝向同步到施法者身上
+        /// 判定区域因此贴着角色走, 角色移动/转向都能跟上;
+        /// 相对身前的距离由碰撞盒自身的 offset 表达 (发射偏移在跟随轨道下不参与);
+        /// 施法者失效后停在最后一次的位置, 不再跟随
+        /// </summary>
+        /// <param name="aoe">AOE 信息</param>
+        /// <param name="spatial">空间信息</param>
+        private void Follow(AoeInfo aoe, SpatialInfo spatial)
+        {
+            if (0 == aoe.caster) return;
+            if (false == stage.cache.Valid(aoe.caster)) return;
+            if (false == stage.SeekBehaviorInfo(aoe.caster, out SpatialInfo caster)) return;
+
+            spatial.position = caster.position;
+            spatial.euler = caster.euler;
         }
 
         /// <summary>

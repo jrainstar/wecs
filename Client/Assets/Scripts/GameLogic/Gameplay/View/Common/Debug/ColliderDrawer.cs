@@ -25,18 +25,20 @@ namespace GameLogic.Gameplay.View
         public Color sphereColor = new Color(1f, 0.85f, 0.2f, 0.35f);
         public Color capsuleColor = new Color(0.4f, 1f, 0.5f, 0.35f);
         public Color cylinderColor = new Color(1f, 0.5f, 0.2f, 0.35f);
+        public Color sectorColor = new Color(1f, 0.3f, 0.6f, 0.35f);
 
         /// <summary>跟随速度, 与 NodeAgent 一致; 越大越贴近逻辑帧, 越小越平滑但延迟越大</summary>
         private const float FOLLOW_SPEED = 12f;
         /// <summary>贴合阈值(米), 小于该值直接对齐, 避免无限逼近抖动</summary>
         private const float SNAP = 0.001f;
 
-        /// <summary>1..4 对应 COLLISION_DEFINE.COLLIDER_*, 0 位不使用</summary>
-        private const int SHAPE_COUNT = 5;
+        /// <summary>1..5 对应 COLLISION_DEFINE.COLLIDER_*, 0 位不使用</summary>
+        private const int SHAPE_COUNT = 6;
         private const int SHAPE_BOX = COLLISION_DEFINE.COLLIDER_BOX;
         private const int SHAPE_SPHERE = COLLISION_DEFINE.COLLIDER_SPHERE;
         private const int SHAPE_CAPSULE = COLLISION_DEFINE.COLLIDER_CAPSULE;
         private const int SHAPE_CYLINDER = COLLISION_DEFINE.COLLIDER_CYLINDER;
+        private const int SHAPE_SECTOR = COLLISION_DEFINE.COLLIDER_SECTOR;
 
         private Stage m_Stage;
         private Transform m_Root;
@@ -48,6 +50,8 @@ namespace GameLogic.Gameplay.View
         /// <summary>ActorID -> 实例, 用于让同一个碰撞盒固定使用同一个实例</summary>
         private readonly Dictionary<ulong, Visual>[] m_Owners = new Dictionary<ulong, Visual>[SHAPE_COUNT];
         private readonly Material[] m_Materials = new Material[SHAPE_COUNT];
+        /// <summary>扇形柱网格缓存, key 为整数张角 (度); 张角只来自配置, 不同值的数量很少</summary>
+        private readonly Dictionary<int, Mesh> m_SectorMeshes = new Dictionary<int, Mesh>();
 
         /// <summary>单个可视化实例, 胶囊需要三个图元, 其余只用到 body</summary>
         private sealed class Visual
@@ -288,7 +292,113 @@ namespace GameLogic.Gameplay.View
                     visual.gameObject.transform.localScale = new Vector3(2f * radius, 0.5f * height, 2f * radius);
                     break;
                 }
+                case SHAPE_SECTOR:
+                {
+                    SectorShape sector = collider.sector;
+                    float radius = Mathf.Max(0f, sector.radius.AsFloat() * scale);
+                    float height = Mathf.Max(0f, sector.height.AsFloat() * scale);
+                    Vector3 offset = ToVector3(sector.offset) * scale;
+                    // 网格是单位扇形柱 (半径 1, 高度 1, Y 居中), 尺寸全部由 localScale 表达
+                    visual.targetPosition = position + rotation * offset;
+                    visual.targetRotation = rotation;
+                    visual.gameObject.transform.localScale = new Vector3(radius, height, radius);
+
+                    MeshFilter filter = visual.gameObject.GetComponent<MeshFilter>();
+                    Mesh mesh = SectorMesh(sector.angle.AsFloat());
+                    if (null != filter && filter.sharedMesh != mesh) filter.sharedMesh = mesh;
+                    break;
+                }
             }
+        }
+
+        /// <summary>
+        /// 按张角取 (或生成) 单位扇形柱网格
+        /// </summary>
+        /// <param name="angle">张角 (度)</param>
+        /// <returns>网格</returns>
+        private Mesh SectorMesh(float angle)
+        {
+            int degrees = Mathf.Clamp(Mathf.RoundToInt(angle), 1, 360);
+            if (m_SectorMeshes.TryGetValue(degrees, out Mesh cached) && null != cached) return cached;
+
+            Mesh mesh = BuildSectorMesh(degrees);
+            m_SectorMeshes[degrees] = mesh;
+            return mesh;
+        }
+
+        /// <summary>
+        /// 生成单位扇形柱网格: 半径 1、高度 1、Y 居中, 朝向 +Z
+        /// 上下两块扇形面 + 外侧弧面 + 两条径向侧壁; 三角形双面, 不依赖材质的 Cull 设置
+        /// </summary>
+        /// <param name="degrees">张角 (度)</param>
+        /// <returns>网格</returns>
+        private static Mesh BuildSectorMesh(int degrees)
+        {
+            // 每 10 度一段, 至少 2 段, 避免小张角退化成三角形
+            int segments = Mathf.Max(2, Mathf.CeilToInt(degrees / 10f));
+            int ring = segments + 1;
+
+            var vertices = new List<Vector3>(ring * 2 + 2);
+            var triangles = new List<int>(segments * 24);
+
+            // 0: 上中心 / 1: 下中心 / 2 起: 上弧 / 2+ring 起: 下弧
+            vertices.Add(new Vector3(0f, 0.5f, 0f));
+            vertices.Add(new Vector3(0f, -0.5f, 0f));
+
+            float half = degrees * 0.5f * Mathf.Deg2Rad;
+            float step = degrees * Mathf.Deg2Rad / segments;
+
+            for (int i = 0; i < ring; i++)
+            {
+                float angle = -half + step * i;
+                vertices.Add(new Vector3(Mathf.Sin(angle), 0.5f, Mathf.Cos(angle)));
+            }
+            for (int i = 0; i < ring; i++)
+            {
+                float angle = -half + step * i;
+                vertices.Add(new Vector3(Mathf.Sin(angle), -0.5f, Mathf.Cos(angle)));
+            }
+
+            const int topCenter = 0;
+            const int bottomCenter = 1;
+            int topRing = 2;
+            int bottomRing = 2 + ring;
+
+            void Triangle(int a, int b, int c)
+            {
+                triangles.Add(a);
+                triangles.Add(b);
+                triangles.Add(c);
+                // 反面: 调试显示不区分正反, 双面保证任何视角都能看到
+                triangles.Add(a);
+                triangles.Add(c);
+                triangles.Add(b);
+            }
+
+            for (int i = 0; i < segments; i++)
+            {
+                // 上下扇形面
+                Triangle(topCenter, topRing + i, topRing + i + 1);
+                Triangle(bottomCenter, bottomRing + i + 1, bottomRing + i);
+                // 外侧弧面
+                Triangle(topRing + i, bottomRing + i, bottomRing + i + 1);
+                Triangle(topRing + i, bottomRing + i + 1, topRing + i + 1);
+            }
+
+            // 两条径向侧壁: 扇形中心到圆弧两端
+            Triangle(topRing, bottomRing, bottomCenter);
+            Triangle(topRing, bottomCenter, topCenter);
+            Triangle(topRing + segments, bottomRing + segments, bottomCenter);
+            Triangle(topRing + segments, bottomCenter, topCenter);
+
+            var mesh = new Mesh();
+            mesh.name = "ColliderDrawer Sector " + degrees;
+            mesh.hideFlags = HideFlags.DontSave;
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+
+            return mesh;
         }
 
         /// <summary>
@@ -376,6 +486,20 @@ namespace GameLogic.Gameplay.View
                     visual.bottom = CreateVisualPrimitive(PrimitiveType.Sphere, "Bottom", material, visual.gameObject.transform).transform;
                     break;
                 }
+                case SHAPE_SECTOR:
+                {
+                    // 扇形没有对应图元, 用运行时生成的网格
+                    visual.gameObject = new GameObject("Sector");
+                    visual.gameObject.hideFlags = HideFlags.DontSave;
+                    visual.gameObject.transform.SetParent(m_Root, false);
+                    visual.gameObject.AddComponent<MeshFilter>();
+
+                    MeshRenderer meshRenderer = visual.gameObject.AddComponent<MeshRenderer>();
+                    meshRenderer.sharedMaterial = material;
+                    meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    meshRenderer.receiveShadows = false;
+                    break;
+                }
             }
 
             return visual;
@@ -432,6 +556,7 @@ namespace GameLogic.Gameplay.View
             SHAPE_SPHERE => sphereColor,
             SHAPE_CAPSULE => capsuleColor,
             SHAPE_CYLINDER => cylinderColor,
+            SHAPE_SECTOR => sectorColor,
             _ => Color.magenta,
         };
 
@@ -553,6 +678,14 @@ namespace GameLogic.Gameplay.View
                 Dictionary<ulong, Visual> owners = m_Owners[shape];
                 if (null != owners) owners.Clear();
             }
+
+            // 扇形网格是运行时生成的, 需要手动销毁
+            foreach (Mesh mesh in m_SectorMeshes.Values)
+            {
+                if (null != mesh) Destroy(mesh);
+            }
+            m_SectorMeshes.Clear();
+
             m_Root = null;
             m_Stage = null;
         }
