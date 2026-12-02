@@ -26,5 +26,9 @@
   {
     "id": 30003,
     "path": "Assets/AssetRaws/Prefabs/Effect/Effect_Sword_Slash_3.prefab"
+  },
+  {
+    "id": 30004,
+    "path": "Assets/AssetRaws/Prefabs/Effect/Effect_Sword_Slash_4.prefab"
   }
 ]
