@@ -29,6 +29,10 @@ namespace GameConf.Gameplay
         /// 圆柱[半径,高]
         /// </summary>
         Cylinder = 4,
+        /// <summary>
+        /// 扇形[半径,张角(度),高]
+        /// </summary>
+        Sector = 5,
     }
 
 } 

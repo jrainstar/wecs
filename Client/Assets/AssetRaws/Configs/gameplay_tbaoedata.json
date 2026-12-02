@@ -36,7 +36,7 @@
     "model": 0,
     "collider": 10006,
     "tick_time": 0,
-    "duration": 1,
+    "duration": 0.2,
     "events": [
       {
         "trigger": 2,
@@ -51,7 +51,7 @@
     "model": 0,
     "collider": 10007,
     "tick_time": 0,
-    "duration": 1,
+    "duration": 0.2,
     "events": [
       {
         "trigger": 2,
@@ -66,7 +66,7 @@
     "model": 0,
     "collider": 10008,
     "tick_time": 0,
-    "duration": 1,
+    "duration": 0.2,
     "events": [
       {
         "trigger": 2,
