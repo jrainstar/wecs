@@ -53,19 +53,24 @@ namespace GameLogic.Gameplay.Logic
         protected override void OnTick(FP tick)
         {
             base.OnTick(tick);
-            // 按键触发释放
-            LaunchCheck();
             // 冷却计时, 按逻辑帧步长 (已含 Ticker 缩放) 递减
             var skills = info.loadedskills;
-            if (null == skills || 0 == skills.Count) return;
-            for (int i = 0; i < skills.Count; i++)
+            if (null != skills && 0 != skills.Count)
             {
-                if (false == info.loadedskilldict.TryGetValue(skills[i], out var skillactor)) continue;
-                if (false == stage.SeekBehaviorInfo(skillactor, out SkillInfo skillinfo)) continue;
-                if (skillinfo.cooldown <= FP.Zero) continue;
-                skillinfo.cooldown -= tick;
-                if (skillinfo.cooldown <= FP.Zero) skillinfo.cooldown = FP.Zero;
+                for (int i = 0; i < skills.Count; i++)
+                {
+                    if (false == info.loadedskilldict.TryGetValue(skills[i], out var skillactor)) continue;
+                    if (false == stage.SeekBehaviorInfo(skillactor, out SkillInfo skillinfo)) continue;
+                    if (skillinfo.cooldown <= FP.Zero) continue;
+                    skillinfo.cooldown -= tick;
+                    if (skillinfo.cooldown <= FP.Zero) skillinfo.cooldown = FP.Zero;
+                }
             }
+            // 窗口到期的技能先结算冷却, 必须排在按键之前:
+            // BUFF 已在更早的 Tick 扣除本帧时长, 窗口消失后这一帧按键就不该再放出技能
+            Settle();
+            // 按键触发释放
+            LaunchCheck();
             // 释放中的技能, 时间轴播完即视为释放结束
             IsCasting();
         }
@@ -141,6 +146,8 @@ namespace GameLogic.Gameplay.Logic
 
             info.loadedskilldict.Remove(skill);
             info.loadedskills.Remove(skill);
+            // 已卸载就不再等它的窗口结算
+            info.pendings.Remove(skill);
             // 释放占用的槽位, 连招游标一并清掉
             for (int i = 0; i < info.slots.Length; i++)
             {
@@ -229,9 +236,9 @@ namespace GameLogic.Gameplay.Logic
                 }
             }
 
-            // 没有时间轴的技能没有"播完"这个时机, 直接进入冷却;
+            // 没有时间轴的技能没有"播完"这个时机, 直接进入结算;
             // 有时间轴的等播完再进 (见 IsCasting), 也就是执行结束才进 CD
-            if (0 == info.timeline) Cooldown(skill);
+            if (0 == info.timeline) Finish(skill);
 
             return true;
         }
@@ -244,8 +251,8 @@ namespace GameLogic.Gameplay.Logic
             if (false == info.casting) return;
             if (stage.SeekBehaviorInfo(info.timeline, out TimelineInfo timelineinfo)) stage.RmvBehaviorInfo(timelineinfo);
 
-            // 中断同样算这次执行结束, 正常进入冷却
-            Cooldown(info.skill);
+            // 中断同样算这次执行结束, 走同一套结算 (有窗口则挂起)
+            Finish(info.skill);
 
             info.skill = 0;
             info.timeline = 0;
@@ -298,6 +305,9 @@ namespace GameLogic.Gameplay.Logic
                     // 那时要靠游标找回起手技能; 释放失败再回滚
                     var cursor = info.lastskills[i];
                     info.lastskills[i] = chain;
+                    // 窗口已被使用: 起手段的挂起作废, 冷却交给接续段结束重新结算;
+                    // 必须先摘掉挂起, 否则自接续 (前置与接续是同一个技能) 会被 CanLaunch 拦下
+                    Use(source);
                     if (Launch(chain))
                     {
                         // 接续成功, 关掉窗口, 避免窗口期内重复接续
@@ -305,6 +315,8 @@ namespace GameLogic.Gameplay.Logic
                         return;
                     }
                     info.lastskills[i] = cursor;
+                    // 接续没放出来, 窗口还在, 让它继续等下去
+                    Finish(source);
                 }
 
                 // 窗口还开着说明该接下一段, 当前这一段不能再放一次, 否则按住不放会在窗口期刷技能
@@ -330,8 +342,8 @@ namespace GameLogic.Gameplay.Logic
             // 有时间轴: TimelineInfo 被移除说明时间轴已播完, 技能释放结束
             if (stage.SeekBehaviorInfo<TimelineInfo>(info.timeline, out _)) return true;
 
-            // 时间轴播完说明本次执行结束, 此时才进入冷却
-            Cooldown(info.skill);
+            // 时间轴播完说明本次执行结束, 此时才进入结算
+            Finish(info.skill);
 
             info.skill = 0;
             info.timeline = 0;
@@ -342,6 +354,77 @@ namespace GameLogic.Gameplay.Logic
             if (stage.SeekBehavior(actor, out StateMachine machine)) machine.RefreshAnimation();
 
             return false;
+        }
+
+        /// <summary>
+        /// 技能执行结束, 进入结算
+        /// 还有连招窗口时不立刻进 CD, 先挂起等窗口结果:
+        /// 窗口期内进 CD 会把接续段拦下, 也就失去了连招的意义;
+        /// 窗口到期仍未使用, 才由 Settle 真正进冷却
+        /// </summary>
+        /// <param name="skill">本次执行结束的技能 ID</param>
+        private void Finish(uint skill)
+        {
+            if (0 == skill) return;
+
+            if (HasChain(skill))
+            {
+                var pendings = info.pendings;
+                if (null == pendings) return;
+                if (false == pendings.Contains(skill)) pendings.Add(skill);
+
+                return;
+            }
+
+            Cooldown(skill);
+        }
+
+        /// <summary>
+        /// 结算窗口已到期的挂起技能
+        /// 每帧在按键处理之前调用: 本帧 BUFF 已先行扣时, 窗口消失即视为"没有使用",
+        /// 此时才真正进 CD
+        /// </summary>
+        private void Settle()
+        {
+            var pendings = info.pendings;
+            if (null == pendings || 0 == pendings.Count) return;
+
+            // 倒序遍历: 结算时可能改动同一列表
+            for (int i = pendings.Count - 1; i >= 0; i--)
+            {
+                var skill = pendings[i];
+                // 窗口还开着, 继续等
+                if (HasChain(skill)) continue;
+
+                pendings.RemoveAt(i);
+                Cooldown(skill);
+            }
+        }
+
+        /// <summary>
+        /// 该技能是否正在等窗口结算
+        /// </summary>
+        /// <param name="skill">技能 ID</param>
+        /// <returns>YES/NO</returns>
+        private bool Pending(uint skill)
+        {
+            var pendings = info.pendings;
+            if (null == pendings || 0 == pendings.Count) return false;
+
+            return pendings.Contains(skill);
+        }
+
+        /// <summary>
+        /// 窗口已被接续使用, 取消挂起
+        /// 这一段不再等窗口, 冷却交给接续段结束时按新窗口重新结算
+        /// </summary>
+        /// <param name="skill">挂起的技能 ID</param>
+        private void Use(uint skill)
+        {
+            var pendings = info.pendings;
+            if (null == pendings || 0 == pendings.Count) return;
+
+            pendings.Remove(skill);
         }
 
         /// <summary>
@@ -486,6 +569,8 @@ namespace GameLogic.Gameplay.Logic
             if (false == info.loadedskilldict.TryGetValue(skill, out var skillactor)) return LAUNCH_RESULT.UNLOADED;
             if (false == stage.SeekBehaviorInfo(skillactor, out skillinfo)) return LAUNCH_RESULT.UNLOADED;
             if (skillinfo.cooldown > FP.Zero) return LAUNCH_RESULT.COOLDOWN;
+            // 窗口期内本段还没结算, 视为不可用 (窗口只放行接续段)
+            if (Pending(skill)) return LAUNCH_RESULT.COOLDOWN;
             if (false == stage.cfg.location.TbSkillData.TryGetValue((int)skill, out skilldata)) return LAUNCH_RESULT.INVALID;
             if (false == CheckCond(skilldata.Cond)) return LAUNCH_RESULT.COND;
             if (false == Cost(skilldata.Cost)) return LAUNCH_RESULT.COST;

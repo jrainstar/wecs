@@ -52,6 +52,13 @@ namespace GameLogic.Gameplay.Logic
         /// </summary>
         public uint[] lastskills { get; set; }
 
+        /// <summary>
+        /// 等待窗口到期再结算冷却的技能 ID
+        /// 一段打完时如果连招窗口还开着, 先挂在这里不进 CD;
+        /// 窗口被接续消耗则移除, 窗口自然到期仍未使用才真正进冷却 (见 SkillLauncher.Settle)
+        /// </summary>
+        public List<uint> pendings { get; set; }
+
         protected override void OnReady()
         {
             skill = 0;
@@ -60,6 +67,7 @@ namespace GameLogic.Gameplay.Logic
             pressed = 0;
             loadedskills = ObjectCache.Ensure<List<uint>>();
             loadedskilldict = ObjectCache.Ensure<Dictionary<uint, ulong>>();
+            pendings = ObjectCache.Ensure<List<uint>>();
             slots = new uint[SKILL_DEFINE.SLOT_COUNT];
             lastskills = new uint[SKILL_DEFINE.SLOT_COUNT];
         }
@@ -74,6 +82,8 @@ namespace GameLogic.Gameplay.Logic
             ObjectCache.Set(loadedskills);
             loadedskilldict.Clear();
             ObjectCache.Set(loadedskilldict);
+            pendings.Clear();
+            ObjectCache.Set(pendings);
             System.Array.Clear(slots, 0, slots.Length);
             System.Array.Clear(lastskills, 0, lastskills.Length);
         }
@@ -88,6 +98,7 @@ namespace GameLogic.Gameplay.Logic
             clone.pressed = pressed;
             clone.loadedskills.AddRange(loadedskills);
             foreach (var kv in loadedskilldict) clone.loadedskilldict.Add(kv.Key, kv.Value);
+            clone.pendings.AddRange(pendings);
             System.Array.Copy(slots, clone.slots, slots.Length);
             System.Array.Copy(lastskills, clone.lastskills, lastskills.Length);
 
